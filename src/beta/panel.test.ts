@@ -117,13 +117,14 @@ describe('beta panel: account is the login (POMO-85)', () => {
     await settle();
     expect(alertText()).toContain('no account for this tester ID yet');
     expect(button('create')).not.toBeNull();
-    field('name').value = 'Lea';
-    field('email').value = 'lea@example.com';
+    // Name and e-mail live only in the admin repo (NFR-19): the form does not ask for them.
+    expect(root.querySelector('input[name="name"]')).toBeNull();
+    expect(root.querySelector('input[name="email"]')).toBeNull();
     await submit('lea', KEY);
-    expect(JSON.parse(gh.file('testers/lea/account.json')!)).toMatchObject({
-      name: 'Lea',
-      selfRegistered: true,
-    });
+    const account = JSON.parse(gh.file('testers/lea/account.json')!);
+    expect(account).toMatchObject({ selfRegistered: true });
+    expect(account).not.toHaveProperty('name');
+    expect(account).not.toHaveProperty('email');
     expect(button('sign-out')).not.toBeNull();
     expect(root.textContent).toContain('on every device');
   });

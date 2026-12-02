@@ -4,14 +4,16 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { run } from './cli';
-import { findTokens, openDataRepo } from './testers';
+import { findTokens, openTesters } from './testers';
 
 // Fake token shapes, assembled at runtime so no token-like literal sits in the source.
 const FAKE_PAT = [
@@ -22,6 +24,7 @@ const FAKE_PAT = [
 ].join('_');
 const FAKE_CLASSIC = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_');
 const NOW = new Date('2026-11-13T10:00:00Z');
+const LATER = new Date('2026-11-20T08:00:00Z');
 const tmp = () => mkdtempSync(join(tmpdir(), 'beta-admin-'));
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const anna = {
@@ -31,25 +34,39 @@ const anna = {
   lang: 'de',
   tokenExpiry: '2027-02-13',
 };
+const repos = () => ({ data: tmp(), admin: tmp() });
 
-describe('openDataRepo', () => {
-  it('initialises an empty data repo with README, admin list and testers folder', () => {
-    const dir = tmp();
-    openDataRepo(dir, () => NOW).init();
-    expect(existsSync(join(dir, 'README.md'))).toBe(true);
-    expect(readJson(join(dir, 'admin/testers.json'))).toEqual([]);
-    expect(existsSync(join(dir, 'testers'))).toBe(true);
+/** Every file of a working copy (outside .git) with its path, for grep-like checks. */
+function allText(dir: string): string {
+  const walk = (d: string): string[] =>
+    readdirSync(d).flatMap((n) => {
+      if (n === '.git') return [];
+      const p = join(d, n);
+      return statSync(p).isDirectory()
+        ? walk(p)
+        : [`${relative(dir, p)}\n${readFileSync(p, 'utf8')}`];
+    });
+  return walk(dir).join('\n');
+}
+
+describe('openTesters: data repo and admin repo (FR-503, NFR-19)', () => {
+  it('init creates README and testers folder in the data repo, README and testers.json in the admin repo', () => {
+    const r = repos();
+    openTesters(r, () => NOW).init();
+    expect(existsSync(join(r.data, 'README.md'))).toBe(true);
+    expect(existsSync(join(r.data, 'testers'))).toBe(true);
+    expect(existsSync(join(r.data, 'admin'))).toBe(false);
+    expect(existsSync(join(r.admin, 'README.md'))).toBe(true);
+    expect(readJson(join(r.admin, 'testers.json'))).toEqual([]);
   });
 
-  it('add writes account.json and a line in admin/testers.json; list shows the tester', () => {
-    const dir = tmp();
-    const repo = openDataRepo(dir, () => NOW);
-    repo.add(anna);
+  it('add writes account.json without name and e-mail; the list row goes to the admin repo', () => {
+    const r = repos();
+    const t = openTesters(r, () => NOW);
+    t.add(anna);
 
-    expect(readJson(join(dir, 'testers/anna/account.json'))).toEqual({
+    expect(readJson(join(r.data, 'testers/anna/account.json'))).toEqual({
       testerId: 'anna',
-      name: 'Anna Muster',
-      email: 'anna@example.com',
       lang: 'de',
       status: 'aktiv',
       createdAt: '2026-11-13T10:00:00.000Z',
@@ -57,7 +74,7 @@ describe('openDataRepo', () => {
       device: null,
       appVersion: null,
     });
-    expect(readJson(join(dir, 'admin/testers.json'))).toEqual([
+    expect(readJson(join(r.admin, 'testers.json'))).toEqual([
       {
         testerId: 'anna',
         name: 'Anna Muster',
@@ -65,57 +82,83 @@ describe('openDataRepo', () => {
         tokenExpiry: '2027-02-13',
         status: 'aktiv',
         createdAt: '2026-11-13T10:00:00.000Z',
+        lockedAt: null,
       },
     ]);
-    expect(repo.list().map((t) => t.testerId)).toEqual(['anna']);
+    expect(t.list().map((x) => x.testerId)).toEqual(['anna']);
+  });
+
+  it('grep over the data repo finds neither name nor e-mail nor a token (FR-503 Abnahme)', () => {
+    const r = repos();
+    const t = openTesters(r, () => NOW);
+    t.add(anna);
+    t.add({ ...anna, id: 'ben', name: 'Ben Beispiel', email: 'ben@ex.ch' });
+    t.lock('ben');
+    const data = allText(r.data);
+    for (const s of [
+      'Anna Muster',
+      'anna@example.com',
+      'Ben Beispiel',
+      'ben@ex.ch',
+    ])
+      expect(data).not.toContain(s);
+    expect(findTokens(r.data)).toEqual([]);
+    expect(findTokens(r.admin)).toEqual([]);
   });
 
   it('refuses a duplicate id and invalid input', () => {
-    const repo = openDataRepo(tmp(), () => NOW);
-    repo.add(anna);
-    expect(() => repo.add(anna)).toThrow(/existiert/);
-    expect(() => repo.add({ ...anna, id: 'Bad Id' })).toThrow(/ID/);
-    expect(() => repo.add({ ...anna, id: 'ben', email: 'nope' })).toThrow(
+    const t = openTesters(repos(), () => NOW);
+    t.add(anna);
+    expect(() => t.add(anna)).toThrow(/existiert/);
+    expect(() => t.add({ ...anna, id: 'Bad Id' })).toThrow(/ID/);
+    expect(() => t.add({ ...anna, id: 'ben', email: 'nope' })).toThrow(
       /E-Mail/,
     );
-    expect(() => repo.add({ ...anna, id: 'ben', lang: 'fr' })).toThrow(
-      /Sprache/,
-    );
+    expect(() => t.add({ ...anna, id: 'ben', lang: 'fr' })).toThrow(/Sprache/);
     expect(() =>
-      repo.add({ ...anna, id: 'ben', tokenExpiry: '13.2.2027' }),
+      t.add({ ...anna, id: 'ben', tokenExpiry: '13.2.2027' }),
     ).toThrow(/Ablauf/);
   });
 
   it('refuses any input that looks like a token, so no token is ever written', () => {
-    const dir = tmp();
-    const repo = openDataRepo(dir, () => NOW);
+    const r = repos();
     expect(() =>
-      repo.add({
-        ...anna,
-        name: FAKE_PAT,
-      }),
+      openTesters(r, () => NOW).add({ ...anna, name: FAKE_PAT }),
     ).toThrow(/Token/);
-    expect(findTokens(dir)).toEqual([]);
+    expect(findTokens(r.data)).toEqual([]);
+    expect(findTokens(r.admin)).toEqual([]);
   });
 
-  it('lock marks the tester gesperrt in both files', () => {
-    const dir = tmp();
-    const repo = openDataRepo(dir, () => NOW);
-    repo.add(anna);
-    repo.lock('anna');
-    expect(readJson(join(dir, 'testers/anna/account.json')).status).toBe(
-      'gesperrt',
-    );
-    expect(repo.list()[0]?.status).toBe('gesperrt');
-    expect(() => repo.lock('nobody')).toThrow(/unbekannt/);
+  it('lock sets gesperrt and the lock date in the admin list', () => {
+    const r = repos();
+    openTesters(r, () => NOW).add(anna);
+    const t = openTesters(r, () => LATER);
+    t.lock('anna');
+    expect(readJson(join(r.admin, 'testers.json'))[0]).toMatchObject({
+      status: 'gesperrt',
+      lockedAt: '2026-11-20T08:00:00.000Z',
+    });
+    expect(t.list()[0]).toMatchObject({
+      status: 'gesperrt',
+      lockedAt: '2026-11-20T08:00:00.000Z',
+    });
+    expect(() => t.lock('nobody')).toThrow(/unbekannt/);
+  });
+
+  it('a lock in the admin list wins over a status the tester wrote back into account.json', () => {
+    const r = repos();
+    const t = openTesters(r, () => NOW);
+    t.add(anna);
+    t.lock('anna');
+    const path = join(r.data, 'testers/anna/account.json');
+    writeFileSync(path, JSON.stringify({ ...readJson(path), status: 'aktiv' }));
+    expect(t.list()[0]?.status).toBe('gesperrt');
   });
 });
 
 describe('self-registered testers (POMO-87)', () => {
   const lea = {
     testerId: 'lea',
-    name: 'Lea',
-    email: '',
     lang: 'it',
     status: 'aktiv',
     createdAt: '2026-11-13T12:00:00.000Z',
@@ -125,153 +168,222 @@ describe('self-registered testers (POMO-87)', () => {
     selfRegistered: true,
   };
   const withLea = () => {
-    const dir = tmp();
-    const repo = openDataRepo(dir, () => NOW);
-    repo.add(anna);
-    const path = join(dir, 'testers/lea/account.json');
-    mkdirSync(join(dir, 'testers/lea'), { recursive: true });
+    const r = repos();
+    const t = openTesters(r, () => NOW);
+    t.add(anna);
+    const path = join(r.data, 'testers/lea/account.json');
+    mkdirSync(join(r.data, 'testers/lea'), { recursive: true });
     writeFileSync(path, JSON.stringify(lea));
-    return { dir, repo, path };
+    return { r, t, path };
   };
 
-  it('list also shows accounts created in the app, marked as such', () => {
-    const { repo } = withLea();
-    expect(repo.list()).toEqual([
+  it('list also shows accounts created in the app, without name and e-mail', () => {
+    const { t } = withLea();
+    expect(t.list()).toEqual([
       expect.objectContaining({ testerId: 'anna', origin: 'admin' }),
       {
         testerId: 'lea',
-        name: 'Lea',
+        name: '',
         email: '',
         tokenExpiry: '',
         status: 'aktiv',
         createdAt: '2026-11-13T12:00:00.000Z',
+        lockedAt: null,
         origin: 'app',
       },
     ]);
   });
 
-  it('lock works for a self-registered tester and adds it to the admin list', () => {
-    const { dir, repo, path } = withLea();
-    expect(repo.lock('lea').status).toBe('gesperrt');
-    expect(readJson(path).status).toBe('gesperrt');
+  it('add for an app account records name and e-mail in the admin list only, account.json untouched', () => {
+    const { r, t, path } = withLea();
+    const before = readFileSync(path, 'utf8');
+    t.add({ ...anna, id: 'lea', name: 'Lea Rossi', email: 'lea@ex.it' });
+    expect(readFileSync(path, 'utf8')).toBe(before);
     expect(
-      readJson(join(dir, 'admin/testers.json')).map(
-        (t: { testerId: string }) => t.testerId,
+      readJson(join(r.admin, 'testers.json')).find(
+        (x: { testerId: string }) => x.testerId === 'lea',
       ),
-    ).toEqual(['anna', 'lea']);
-    expect(repo.list().find((t) => t.testerId === 'lea')?.status).toBe(
-      'gesperrt',
-    );
+    ).toMatchObject({ name: 'Lea Rossi', selfRegistered: true });
   });
 
-  it('cli list prints the origin column', () => {
-    const { dir } = withLea();
-    execFileSync('git', ['-C', dir, 'init', '-q']);
-    const lines: string[] = [];
-    run(['tester', 'list', '--dir', dir, '--no-push'], {
-      log: (l: string) => void lines.push(l),
-      now: () => NOW,
-    });
-    expect(lines.join('\n')).toMatch(/lea\s+Lea.*App/);
+  it('lock works for a self-registered tester and adds it to the admin list', () => {
+    const { r, t } = withLea();
+    expect(t.lock('lea').status).toBe('gesperrt');
+    expect(
+      readJson(join(r.admin, 'testers.json')).map(
+        (x: { testerId: string }) => x.testerId,
+      ),
+    ).toEqual(['anna', 'lea']);
+    expect(t.list().find((x) => x.testerId === 'lea')?.status).toBe(
+      'gesperrt',
+    );
   });
 });
 
 describe('findTokens', () => {
   it('finds token-like strings in any file of the repo', () => {
     const dir = tmp();
-    openDataRepo(dir, () => NOW).init();
     writeFileSync(join(dir, 'leak.txt'), `x ${FAKE_CLASSIC} y`);
     expect(findTokens(dir)).toEqual(['leak.txt']);
   });
 });
 
+function gitRepoWithRemote() {
+  const remote = tmp();
+  execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote]);
+  const dir = tmp();
+  execFileSync('git', ['clone', '-q', remote, dir], { stdio: 'pipe' });
+  execFileSync('git', ['-C', dir, 'config', 'user.email', 'test@example.com']);
+  execFileSync('git', ['-C', dir, 'config', 'user.name', 'Test']);
+  return { remote, dir };
+}
+const tree = (remote: string) =>
+  execFileSync(
+    'git',
+    ['--git-dir', remote, 'ls-tree', '-r', '--name-only', 'main'],
+    { encoding: 'utf8' },
+  ).split('\n');
+
+const addArgs = (data: string, admin: string, id = 'anna') => [
+  'tester',
+  'add',
+  '--dir',
+  data,
+  '--admin-dir',
+  admin,
+  '--id',
+  id,
+  '--name',
+  'Anna Muster',
+  '--email',
+  'anna@example.com',
+  '--lang',
+  'de',
+  '--token-expiry',
+  '2027-02-13',
+];
+
 describe('cli', () => {
-  function gitRepoWithRemote() {
-    const remote = tmp();
-    execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote]);
-    const dir = tmp();
-    execFileSync('git', ['clone', '-q', remote, dir]);
-    execFileSync('git', [
-      '-C',
-      dir,
-      'config',
-      'user.email',
-      'test@example.com',
-    ]);
-    execFileSync('git', ['-C', dir, 'config', 'user.name', 'Test']);
-    return { remote, dir };
-  }
-
-  it('tester add commits and pushes both files; tester list shows the tester; no token in the repo', () => {
-    const { remote, dir } = gitRepoWithRemote();
+  it('tester add pushes account.json to the data repo and the list row to the admin repo; list reads the admin repo', () => {
+    const data = gitRepoWithRemote();
+    const admin = gitRepoWithRemote();
     const out: string[] = [];
-    const log = (s: string) => out.push(s);
+    const ctx = { log: (s: string) => void out.push(s), now: () => NOW };
+    run(addArgs(data.dir, admin.dir), ctx);
+    run(['tester', 'list', '--dir', data.dir, '--admin-dir', admin.dir], ctx);
 
-    run(
-      [
-        'tester',
-        'add',
-        '--dir',
-        dir,
-        '--id',
-        'anna',
-        '--name',
-        'Anna Muster',
-        '--email',
-        'anna@example.com',
-        '--lang',
-        'de',
-        '--token-expiry',
-        '2027-02-13',
-      ],
-      { log, now: () => NOW },
+    expect(tree(data.remote)).toEqual(
+      expect.arrayContaining(['README.md', 'testers/anna/account.json']),
     );
-    run(['tester', 'list', '--dir', dir], { log, now: () => NOW });
-
-    const files = execFileSync(
-      'git',
-      ['--git-dir', remote, 'ls-tree', '-r', '--name-only', 'main'],
-      {
-        encoding: 'utf8',
-      },
-    );
-    expect(files.split('\n')).toEqual(
-      expect.arrayContaining([
-        'README.md',
-        'admin/testers.json',
-        'testers/anna/account.json',
-      ]),
+    expect(tree(data.remote)).not.toContain('admin/testers.json');
+    expect(tree(admin.remote)).toEqual(
+      expect.arrayContaining(['README.md', 'testers.json']),
     );
     expect(out.join('\n')).toMatch(
       /anna\s+Anna Muster\s+anna@example.com\s+2027-02-13\s+aktiv/,
     );
-    expect(findTokens(dir)).toEqual([]);
+    const history = execFileSync(
+      'git',
+      ['--git-dir', data.remote, 'log', '-p', 'main'],
+      { encoding: 'utf8' },
+    );
+    expect(history).not.toContain('Anna Muster');
+    expect(history).not.toContain('anna@example.com');
   });
 
-  it('tester lock prints the hint to revoke the token', () => {
-    const { dir } = gitRepoWithRemote();
+  it('tester lock prints the revoke hint and the lock date', () => {
+    const data = gitRepoWithRemote();
+    const admin = gitRepoWithRemote();
     const out: string[] = [];
-    const ctx = { log: (s: string) => out.push(s), now: () => NOW };
+    run(addArgs(data.dir, admin.dir), {
+      log: (s) => void out.push(s),
+      now: () => NOW,
+    });
     run(
       [
         'tester',
-        'add',
+        'lock',
         '--dir',
-        dir,
+        data.dir,
+        '--admin-dir',
+        admin.dir,
         '--id',
         'anna',
-        '--name',
-        'A',
-        '--email',
-        'a@b.ch',
-        '--lang',
-        'it',
-        '--token-expiry',
-        '2027-01-01',
       ],
-      ctx,
+      { log: (s) => void out.push(s), now: () => LATER },
     );
-    run(['tester', 'lock', '--dir', dir, '--id', 'anna'], ctx);
     expect(out.join('\n')).toMatch(/Token .*widerrufen/);
+    expect(out.join('\n')).toContain('2026-11-20T08:00:00.000Z');
+  });
+
+  it('warns while the data repo still holds the old admin/testers.json (migration)', () => {
+    const data = gitRepoWithRemote();
+    const admin = gitRepoWithRemote();
+    mkdirSync(join(data.dir, 'admin'));
+    writeFileSync(join(data.dir, 'admin/testers.json'), '[]\n');
+    const out: string[] = [];
+    run(['tester', 'list', '--dir', data.dir, '--admin-dir', admin.dir], {
+      log: (s) => void out.push(s),
+      now: () => NOW,
+    });
+    expect(out.join('\n')).toMatch(/Migration/);
+  });
+});
+
+describe('tester restore (T-B05, NFR-20)', () => {
+  it('restores testers/<id>/ file by file to the state of the given commit', () => {
+    const data = gitRepoWithRemote();
+    const admin = gitRepoWithRemote();
+    run(addArgs(data.dir, admin.dir, 'ben'), { log: () => {}, now: () => NOW });
+    const g = (...a: string[]) =>
+      execFileSync('git', ['-C', data.dir, ...a], { encoding: 'utf8' }).trim();
+    mkdirSync(join(data.dir, 'testers/ben/events'), { recursive: true });
+    writeFileSync(
+      join(data.dir, 'testers/ben/events/2026-11-14.jsonl'),
+      '{"id":"e1"}\n',
+    );
+    writeFileSync(join(data.dir, 'testers/ben/sync.jsonl'), '{"id":"e1"}\n');
+    g('add', '-A');
+    g('commit', '-q', '-m', 'beta: 1 events from ben');
+    g('push', '-q');
+    const good = g('rev-parse', 'HEAD');
+    const snapshot = g('ls-tree', '-r', good, 'testers/ben');
+
+    // Foreign change: another tester deletes one file, changes one, adds one.
+    g('rm', '-q', 'testers/ben/sync.jsonl');
+    writeFileSync(join(data.dir, 'testers/ben/events/2026-11-14.jsonl'), 'x\n');
+    writeFileSync(join(data.dir, 'testers/ben/extra.txt'), 'x\n');
+    g('add', '-A');
+    g('commit', '-q', '-m', 'beta: 3 events from anna');
+    g('push', '-q');
+
+    const out: string[] = [];
+    run(['tester', 'restore', 'ben', '--bis', good, '--dir', data.dir], {
+      log: (s) => void out.push(s),
+      now: () => NOW,
+    });
+    expect(g('ls-tree', '-r', 'HEAD', 'testers/ben')).toBe(snapshot);
+    expect(g('log', '-1', '--format=%s')).toMatch(
+      /^beta-admin: tester restore ben/,
+    );
+    const remoteHead = execFileSync(
+      'git',
+      ['--git-dir', data.remote, 'rev-parse', 'main'],
+      { encoding: 'utf8' },
+    ).trim();
+    expect(remoteHead).toBe(g('rev-parse', 'HEAD'));
+    expect(out.join('\n')).toContain('ben');
+  });
+
+  it('refuses an unknown commit', () => {
+    const data = gitRepoWithRemote();
+    const admin = gitRepoWithRemote();
+    run(addArgs(data.dir, admin.dir, 'ben'), { log: () => {}, now: () => NOW });
+    expect(() =>
+      run(
+        ['tester', 'restore', 'ben', '--bis', 'deadbeef', '--dir', data.dir],
+        { log: () => {}, now: () => NOW },
+      ),
+    ).toThrow(/Commit/);
   });
 });

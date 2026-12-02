@@ -64,16 +64,13 @@ describe('beta account: create (POMO-85)', () => {
     const { session } = await device();
     session.consent('lea');
     expect(
-      await session.signIn('lea', KEY, {
-        name: 'Lea',
-        email: 'lea@example.com',
-      }),
+      await session.signIn('lea', KEY, true),
     ).toBe('signed-in');
     const account = JSON.parse(gh.file('testers/lea/account.json')!);
+    expect(account).not.toHaveProperty('name');
+    expect(account).not.toHaveProperty('email');
     expect(account).toMatchObject({
       testerId: 'lea',
-      name: 'Lea',
-      email: 'lea@example.com',
       lang: 'de',
       status: 'aktiv',
       createdAt: '2026-11-13T09:00:00.000Z',
@@ -90,20 +87,11 @@ describe('beta account: create (POMO-85)', () => {
       JSON.stringify({ testerId: 'lea', name: 'Other', status: 'aktiv' }),
     );
     session.consent('lea');
-    expect(await session.signIn('lea', KEY, { name: 'Lea', email: '' })).toBe(
+    expect(await session.signIn('lea', KEY, true)).toBe(
       'taken',
     );
     expect(gh.commits()).toHaveLength(0);
     expect(session.state).toBe('signed-out');
-  });
-
-  it('needs a name to create an account', async () => {
-    const { session } = await device();
-    session.consent('lea');
-    expect(await session.signIn('lea', KEY, { name: ' ', email: '' })).toBe(
-      'no-name',
-    );
-    expect(gh.requests).toEqual([]);
   });
 
   it('signing in without an account still says unknown-tester', async () => {
@@ -120,7 +108,7 @@ describe('beta account: same data on every device (POMO-85)', () => {
       newEvent('task.created', { taskId: 't1', title: 'Bericht', estimate: 2 }),
     );
     phone.session.consent('lea');
-    await phone.session.signIn('lea', KEY, { name: 'Lea', email: '' });
+    await phone.session.signIn('lea', KEY, true);
 
     const laptop = await device();
     laptop.session.consent('lea');
@@ -150,7 +138,7 @@ describe('beta feedback (POMO-85)', () => {
   it('writes the feedback as a file into the tester folder', async () => {
     const { session } = await device();
     session.consent('lea');
-    await session.signIn('lea', KEY, { name: 'Lea', email: '' });
+    await session.signIn('lea', KEY, true);
     expect(await session.sendFeedback('Der Laden ist super')).toBe('sent');
     const path = 'testers/lea/feedback/2026-11-13T09-00-00-000Z.md';
     expect(gh.file(path)).toContain('Der Laden ist super');
@@ -160,7 +148,7 @@ describe('beta feedback (POMO-85)', () => {
     const { session } = await device();
     expect(await session.sendFeedback('hi')).toBe('signed-out');
     session.consent('lea');
-    await session.signIn('lea', KEY, { name: 'Lea', email: '' });
+    await session.signIn('lea', KEY, true);
     expect(await session.sendFeedback('   ')).toBe('empty');
   });
 });

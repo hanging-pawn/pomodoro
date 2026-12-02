@@ -187,3 +187,34 @@ describe('aggregate (FR-504)', () => {
     );
   });
 });
+
+describe('lock cut-off (T-B08, FR-507)', () => {
+  // A locked on day 3 (2026-11-16 08:00 UTC); events on day 2 and day 4.
+  const a: TesterData = {
+    testerId: 'a',
+    events: [
+      started(D('2026-11-15', 10), 'x1', 'strict'),
+      completed(D('2026-11-15', 10) + 25 * 60000, 'x1'),
+      started(D('2026-11-17', 10), 'x2', 'strict'),
+      completed(D('2026-11-17', 10) + 25 * 60000, 'x2'),
+    ],
+  };
+
+  it('counts day 2 but not day 4 of a tester locked on day 3', () => {
+    const report = aggregate([a, ben], {
+      lockedAt: { a: Date.parse('2026-11-16T08:00:00Z') },
+    });
+    expect(report.testers.find((t) => t.testerId === 'a')).toMatchObject({
+      usageDays: 1,
+      pomodoros: 1,
+    });
+    expect(report.testers.find((t) => t.testerId === 'ben')).toMatchObject({
+      pomodoros: 1,
+    });
+    expect(report.total.pomodoros).toBe(2);
+  });
+
+  it('without a lock date every event counts', () => {
+    expect(aggregate([a]).testers[0]).toMatchObject({ pomodoros: 2 });
+  });
+});

@@ -45,7 +45,7 @@ describe('privacy notice (NFR-14)', () => {
     ).toBeTruthy();
     root.querySelector<HTMLElement>('[data-action="privacy"]')!.click();
     await flush();
-    expect(document.querySelectorAll('[role="dialog"] p')).toHaveLength(3);
+    expect(document.querySelectorAll('[role="dialog"] p')).toHaveLength(4);
   });
 
   it('closes with the close button', async () => {

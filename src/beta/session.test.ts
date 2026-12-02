@@ -15,8 +15,6 @@ const ACCOUNT = 'testers/anna/account.json';
 
 const adminAccount = {
   testerId: 'anna',
-  name: 'Anna Muster',
-  email: 'anna@example.com',
   lang: 'de',
   status: 'aktiv',
   createdAt: '2026-11-10T08:00:00.000Z',
@@ -112,6 +110,17 @@ describe('beta session: sign-in (FR-502)', () => {
       appVersion: '0.3.0',
     });
     expect(gh.commits()).toHaveLength(1);
+  });
+
+  it('removes name and e-mail left in an old account.json (NFR-19, migration)', async () => {
+    gh.pushFromElsewhere(
+      ACCOUNT,
+      JSON.stringify({ ...adminAccount, name: 'Anna Muster', email: 'a@b.ch' }),
+    );
+    expect(await session.signIn('anna', KEY)).toBe('signed-in');
+    expect(account()).not.toHaveProperty('name');
+    expect(account()).not.toHaveProperty('email');
+    expect(account().createdAt).toBe(adminAccount.createdAt);
   });
 
   it('updates last login again on the next sign-in', async () => {
