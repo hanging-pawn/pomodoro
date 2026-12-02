@@ -151,14 +151,11 @@ export const de: Messages = {
   'beta.reminder.action': 'Anmelden',
   'beta.mode.signIn': 'Ich habe ein Konto',
   'beta.mode.create': 'Neues Konto',
-  'beta.name': 'Name',
-  'beta.email': 'E-Mail (freiwillig)',
   'beta.idHint':
     'Kleinbuchstaben, Ziffern und Bindestrich, z. B. anna. Auf jedem Gerät dieselbe.',
   'beta.create': 'Konto anlegen',
   'beta.error.taken':
     'Diese Tester-ID ist schon vergeben. Wähle eine andere oder melde dich mit «Ich habe ein Konto» an.',
-  'beta.error.no-name': 'Gib deinen Namen ein.',
   'beta.devices':
     'Deine Daten liegen in deinem Beta-Konto und sind auf jedem Gerät da, auf dem du dich mit dieser Tester-ID anmeldest.',
   'beta.syncNow': 'Jetzt abgleichen',
@@ -181,9 +178,11 @@ export const de: Messages = {
   'beta.signIn': 'Anmelden',
   'beta.consent.title': 'Vor deinem ersten Upload',
   'beta.consent.stored':
-    'Gespeichert im privaten Beta-Daten-Repo: dein Konto (testers/<id>/account.json: Tester-ID, Name, E-Mail, Sprache, angelegt am, letzte Anmeldung, Browser/Gerät, App-Version) und deine Fokusdaten (Aufgaben, Fokusrunden, Pausen, Unterbrechungen, Münzen, Belohnungen) mit einer Zusammenfassung.',
+    'Gespeichert im gemeinsamen Beta-Daten-Repo: dein Konto (testers/<id>/account.json: Tester-ID, Sprache, angelegt am, letzte Anmeldung, Browser/Gerät, App-Version) und deine Fokusdaten (Aufgaben, Fokusrunden, Pausen, Unterbrechungen, Münzen, Belohnungen) mit einer Zusammenfassung.',
   'beta.consent.evaluated':
-    'Wir werten aus, wie Fokusrunden, Aufgaben und Belohnungen genutzt werden, um {app} zu verbessern. Nur das Beta-Team kann die Daten lesen.',
+    'Wir werten aus, wie Fokusrunden, Aufgaben und Belohnungen genutzt werden, um {app} zu verbessern.',
+  'beta.access':
+    'Wer die Daten lesen und ändern kann: Gianluca und jeder Tester mit einem gültigen Schlüssel. Jeder Tester mit einem gültigen Schlüssel kann die Nutzungsdaten aller Testerordner im gemeinsamen Daten-Repo lesen, überschreiben und löschen. Name und E-Mail der Tester sieht nur Gianluca: Sie liegen in einem separaten Admin-Repo. Fremde Änderungen werden aus der Git-Historie wiederhergestellt.',
   'beta.consent.signOut':
     'Du kannst dich jederzeit abmelden: Uploads hören auf, deine Daten auf diesem Gerät bleiben.',
   'beta.consent.accept': 'Zustimmen und anmelden',
@@ -376,7 +375,7 @@ export const de: Messages = {
     'Wenn du Sync verbindest, wird dein Ereignisprotokoll über api.github.com in ein privates GitHub-Repo kopiert, das dir gehört. Der Token, den du erstellst, bleibt auf diesem Gerät, wird nie exportiert und beim Trennen gelöscht.',
   'privacy.beta.title': 'In der Beta',
   'privacy.beta.body':
-    'Wenn du dich in der Beta anmeldest, werden dein Konto (Tester-ID, Name, E-Mail, Sprache, Browser/Gerät, App-Version) und deine Fokusdaten (Aufgaben, Fokusrunden, Pausen, Unterbrechungen, Münzen, Belohnungen, genutzte Funktionen) im privaten Beta-Daten-Repo des Beta-Teams gespeichert und ausgewertet, um {app} zu verbessern. Nur das Beta-Team kann sie lesen. Mit dem Abmelden enden alle Uploads; deine Daten auf diesem Gerät bleiben.',
+    'Wenn du dich in der Beta anmeldest, werden dein Konto (Tester-ID, Sprache, Browser/Gerät, App-Version) und deine Fokusdaten (Aufgaben, Fokusrunden, Pausen, Unterbrechungen, Münzen, Belohnungen, genutzte Funktionen) im gemeinsamen Beta-Daten-Repo gespeichert und ausgewertet, um {app} zu verbessern. Mit dem Abmelden enden alle Uploads; deine Daten auf diesem Gerät bleiben.',
   'tagesweg.summary': '{done} von {planned} Runden erledigt · Budget {budget}',
   'tagesweg.next': 'Nächste Runde',
   'tagesweg.emptyTitle': 'Noch nichts geplant',

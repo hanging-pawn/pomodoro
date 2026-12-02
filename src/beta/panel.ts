@@ -1,6 +1,6 @@
 import { APP_NAME } from '../config';
 import type { I18n, MessageKey } from '../i18n/i18n';
-import type { BetaSession, Profile, SignInResult } from './session';
+import type { BetaSession, SignInResult } from './session';
 
 /**
  * Beta sign-in panel (FR-502, FR-506, NFR-13): form → consent notice on the first sign-in of a
@@ -16,7 +16,7 @@ export function mountBetaPanel(
 ): () => void {
   type View =
     | { kind: 'form'; message?: MessageKey; testerId?: string }
-    | { kind: 'consent'; testerId: string; key: string; profile?: Profile }
+    | { kind: 'consent'; testerId: string; key: string; create: boolean }
     | { kind: 'busy' };
   let view: View = { kind: 'form' };
   let mode: 'sign-in' | 'create' = 'sign-in';
@@ -44,10 +44,10 @@ export function mountBetaPanel(
     return p;
   };
 
-  async function signIn(testerId: string, key: string, profile?: Profile) {
+  async function signIn(testerId: string, key: string, create: boolean) {
     view = { kind: 'busy' };
     render();
-    const result: SignInResult = await session.signIn(testerId, key, profile);
+    const result: SignInResult = await session.signIn(testerId, key, create);
     // No account yet: offer to create it with the same id.
     if (result === 'unknown-tester') mode = 'create';
     view =
@@ -84,10 +84,6 @@ export function mountBetaPanel(
   function formView(v: Extract<View, { kind: 'form' }>) {
     const form = el('form');
     const create = mode === 'create';
-    const name = input('name', 'text', 'beta.name');
-    name.input.autocomplete = 'name';
-    const email = input('email', 'email', 'beta.email');
-    email.input.autocomplete = 'email';
     const id = input('testerId', 'text', 'beta.testerId', v.testerId);
     id.input.autocapitalize = 'none';
     id.input.setAttribute('autocorrect', 'off');
@@ -100,7 +96,6 @@ export function mountBetaPanel(
     hint.id = 'beta-key-hint';
     key.input.setAttribute('aria-describedby', hint.id);
     form.append(el('p', 'beta.intro'), modeSwitch());
-    if (create) form.append(name.label, name.input, email.label, email.input);
     form.append(
       id.label,
       id.input,
@@ -117,13 +112,10 @@ export function mountBetaPanel(
       e.preventDefault();
       const testerId = id.input.value.trim().toLowerCase();
       const k = key.input.value.trim();
-      const profile = create
-        ? { name: name.input.value, email: email.input.value }
-        : undefined;
       if (session.needsConsent(testerId)) {
-        view = { kind: 'consent', testerId, key: k, profile };
+        view = { kind: 'consent', testerId, key: k, create };
         render();
-      } else void signIn(testerId, k, profile);
+      } else void signIn(testerId, k, create);
     });
     return [form];
   }
@@ -133,7 +125,7 @@ export function mountBetaPanel(
     const decline = button('decline', 'beta.consent.decline');
     accept.addEventListener('click', () => {
       session.consent(v.testerId);
-      void signIn(v.testerId, v.key, v.profile);
+      void signIn(v.testerId, v.key, v.create);
     });
     decline.addEventListener('click', () => {
       view = { kind: 'form', message: 'beta.declined', testerId: v.testerId };
@@ -143,6 +135,7 @@ export function mountBetaPanel(
       el('h3', 'beta.consent.title'),
       el('p', 'beta.consent.stored'),
       el('p', 'beta.consent.evaluated'),
+      el('p', 'beta.access'),
       el('p', 'beta.consent.signOut'),
       accept,
       decline,

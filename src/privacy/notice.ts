@@ -21,6 +21,10 @@ export function mountPrivacyLink(root: HTMLElement, i18n: I18n): () => void {
       p.textContent = t(`privacy.${part}.body`);
       body.append(h, p);
     }
+    // Who can read and change the beta data (FR-508), the same text as in the consent dialog.
+    const access = document.createElement('p');
+    access.textContent = t('beta.access');
+    body.append(access);
     await openDialog({
       title: t('privacy.title'),
       body,

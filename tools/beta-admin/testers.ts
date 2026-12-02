@@ -9,8 +9,11 @@ import {
 import { dirname, join, relative } from 'node:path';
 
 /**
- * Tester administration on a working copy of the beta data repo (FR-503).
- * Layout: README.md, admin/testers.json (the list), testers/<id>/account.json (FR-502).
+ * Tester administration on two working copies (FR-503, NFR-19, Entscheid C POMO-104):
+ * - data repo (shared with every tester key): README.md, testers/<id>/account.json (FR-502),
+ *   never a name or an e-mail;
+ * - admin repo (only Gianluca): README.md, testers.json, the list with name, e-mail, token expiry,
+ *   status and lock date. The status there is the one that counts (FR-507).
  * Never stores a token: inputs that look like one are refused.
  */
 
@@ -33,18 +36,18 @@ export interface TesterListEntry {
   tokenExpiry: string;
   status: TesterStatus;
   createdAt: string;
-  lockedAt?: string;
-  /** Account created by the tester in the app (POMO-85); no token expiry is known. */
+  /** ISO time of the lock, null while active. */
+  lockedAt: string | null;
+  /** Account created by the tester in the app (POMO-85). */
   selfRegistered?: boolean;
 }
 
 /** A tester as `list` shows it: from the admin list, or only from its account folder (POMO-87). */
 export type ListedTester = TesterListEntry & { origin: 'admin' | 'app' };
 
+/** `testers/<id>/account.json` in the data repo: no name, no e-mail (FR-502). */
 export interface Account {
   testerId: string;
-  name: string;
-  email: string;
   lang: string;
   status: TesterStatus;
   createdAt: string;
@@ -52,52 +55,83 @@ export interface Account {
   device: string | null;
   appVersion: string | null;
   lockedAt?: string;
+  selfRegistered?: boolean;
 }
 
-export interface DataRepo {
-  /** Creates README, admin list and testers folder where missing; keeps existing files. */
+export interface Repos {
+  /** Working copy of the shared beta data repo. */
+  data: string;
+  /** Working copy of the private admin repo. */
+  admin: string;
+}
+
+export interface Testers {
+  /** Creates README and folders in both repos where missing; keeps existing files. */
   init(): void;
-  add(tester: NewTester): Account;
+  /**
+   * New tester: account.json in the data repo, list row in the admin repo. For an account the
+   * tester created in the app it only adds the list row (name, e-mail, token expiry).
+   */
+  add(tester: NewTester): void;
   /** Admin list plus accounts created in the app (`testers/<id>/account.json` only). */
   list(): ListedTester[];
+  /**
+   * Status `gesperrt` and lock date in the admin list, which counts (FR-507). Mirrored into
+   * account.json only as a hint for the app.
+   */
   lock(id: string): TesterListEntry;
+  /** True while the data repo still holds the list from before the admin repo (migration). */
+  legacyListInDataRepo(): boolean;
 }
 
 /** GitHub token prefixes (fine-grained, classic, OAuth, app, refresh). */
 const TOKEN = /(github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,}/;
-const ID = /^[a-z0-9][a-z0-9-]{1,31}$/;
+export const ID = /^[a-z0-9][a-z0-9-]{1,31}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const README = `# pomo.pomo beta data
+const DATA_README = `# pomo.pomo beta data
 
-Private data of the pomo.pomo beta (FR-501 to FR-504). Managed with \`tools/beta-admin\` in the app repo.
+Shared data of the pomo.pomo beta (FR-501 to FR-504). Every tester key can read and write this repo.
+Managed with \`tools/beta-admin\` in the app repo.
 
-- \`admin/testers.json\`: list of testers (id, name, e-mail, token expiry, status). Never a token.
-- \`testers/<tester-id>/account.json\`: account of one tester; the app writes the tester's data next to it.
+- \`testers/<tester-id>/account.json\`: account of one tester (no name, no e-mail); the app writes the tester's data next to it.
 
-Tokens are never stored here. Locking a tester sets the status \`gesperrt\`; revoke the token on GitHub as well.
+Names, e-mails and locks live only in the private admin repo. Tokens are never stored anywhere.
 `;
 
-export function openDataRepo(
-  dir: string,
+const ADMIN_README = `# pomo.pomo beta admin
+
+Private admin list of the pomo.pomo beta (FR-503, NFR-19). Only Gianluca has access; no tester key reaches this repo.
+
+- \`testers.json\`: one row per tester (id, name, e-mail, token expiry, status, lock date). Never a token.
+
+Managed with \`tools/beta-admin\` in the app repo. The status here counts (FR-507); revoke the token on GitHub as well.
+`;
+
+export function openTesters(
+  repos: Repos,
   now: () => Date = () => new Date(),
-): DataRepo {
-  const listPath = join(dir, 'admin/testers.json');
-  const accountPath = (id: string) => join(dir, 'testers', id, 'account.json');
+): Testers {
+  const listPath = join(repos.admin, 'testers.json');
+  const accountPath = (id: string) =>
+    join(repos.data, 'testers', id, 'account.json');
 
   const init = () => {
-    if (!existsSync(join(dir, 'README.md')))
-      write(join(dir, 'README.md'), README);
+    if (!existsSync(join(repos.data, 'README.md')))
+      write(join(repos.data, 'README.md'), DATA_README);
+    if (!existsSync(join(repos.data, 'testers/.gitkeep')))
+      write(join(repos.data, 'testers/.gitkeep'), '');
+    if (!existsSync(join(repos.admin, 'README.md')))
+      write(join(repos.admin, 'README.md'), ADMIN_README);
     if (!existsSync(listPath)) writeJson(listPath, []);
-    mkdirSync(join(dir, 'testers'), { recursive: true });
-    if (!existsSync(join(dir, 'testers/.gitkeep')))
-      write(join(dir, 'testers/.gitkeep'), '');
   };
 
   const adminList = (): TesterListEntry[] =>
     existsSync(listPath)
-      ? (JSON.parse(readFileSync(listPath, 'utf8')) as TesterListEntry[])
+      ? (JSON.parse(readFileSync(listPath, 'utf8')) as TesterListEntry[]).map(
+          (t) => ({ ...t, lockedAt: t.lockedAt ?? null }),
+        )
       : [];
 
   const readAccount = (id: string): Account | null => {
@@ -110,7 +144,7 @@ export function openDataRepo(
 
   /** Testers that exist only as an account folder: created in the app (POMO-85). */
   const appOnly = (known: Set<string>): TesterListEntry[] => {
-    const root = join(dir, 'testers');
+    const root = join(repos.data, 'testers');
     if (!existsSync(root)) return [];
     return readdirSync(root)
       .filter((id) => ID.test(id) && !known.has(id))
@@ -121,68 +155,65 @@ export function openDataRepo(
         return [
           {
             testerId: id,
-            name: a.name ?? '',
-            email: a.email ?? '',
+            name: '',
+            email: '',
             tokenExpiry: '',
             status: a.status ?? 'aktiv',
             createdAt: a.createdAt ?? '',
-            ...(a.lockedAt ? { lockedAt: a.lockedAt } : {}),
+            lockedAt: a.lockedAt ?? null,
           },
         ];
       });
   };
 
-  const list = (): ListedTester[] => {
-    const admin = adminList();
-    const known = new Set(admin.map((t) => t.testerId));
-    return [
-      ...admin.map((t) => ({ ...t, origin: 'admin' as const })),
-      ...appOnly(known).map((t) => ({ ...t, origin: 'app' as const })),
-    ];
-  };
-
   return {
     init,
-    list,
+    list() {
+      const admin = adminList();
+      const known = new Set(admin.map((t) => t.testerId));
+      return [
+        ...admin.map((t) => ({ ...t, origin: 'admin' as const })),
+        ...appOnly(known).map((t) => ({ ...t, origin: 'app' as const })),
+      ];
+    },
     add(t) {
       validate(t);
       init();
       const testers = adminList();
-      if (
-        testers.some((x) => x.testerId === t.id) ||
-        existsSync(accountPath(t.id))
-      ) {
+      if (testers.some((x) => x.testerId === t.id))
         throw new Error(`Tester ${t.id} existiert bereits`);
+      const existing = readAccount(t.id);
+      const createdAt = existing?.createdAt ?? now().toISOString();
+      if (!existing) {
+        const account: Account = {
+          testerId: t.id,
+          lang: t.lang,
+          status: 'aktiv',
+          createdAt,
+          lastLogin: null,
+          device: null,
+          appVersion: null,
+        };
+        writeJson(accountPath(t.id), account);
       }
-      const createdAt = now().toISOString();
-      const account: Account = {
-        testerId: t.id,
-        name: t.name,
-        email: t.email,
-        lang: t.lang,
-        status: 'aktiv',
-        createdAt,
-        lastLogin: null,
-        device: null,
-        appVersion: null,
-      };
-      writeJson(accountPath(t.id), account);
       testers.push({
         testerId: t.id,
         name: t.name,
         email: t.email,
         tokenExpiry: t.tokenExpiry,
-        status: 'aktiv',
+        status: existing?.status ?? 'aktiv',
         createdAt,
+        lockedAt: existing?.lockedAt ?? null,
+        ...(existing ? { selfRegistered: true } : {}),
       });
       writeJson(listPath, testers);
-      return account;
     },
     lock(id) {
+      init();
       const testers = adminList();
       let entry = testers.find((x) => x.testerId === id);
       if (!entry) {
-        // Self-registered: it joins the admin list so the lock is recorded there too.
+        // Self-registered: it joins the admin list so the lock is recorded there.
         const found = appOnly(new Set()).find((x) => x.testerId === id);
         if (!found) throw new Error(`Tester ${id} unbekannt`);
         entry = { ...found, selfRegistered: true };
@@ -191,18 +222,17 @@ export function openDataRepo(
       const lockedAt = now().toISOString();
       Object.assign(entry, { status: 'gesperrt', lockedAt });
       writeJson(listPath, testers);
-      if (existsSync(accountPath(id))) {
-        const account = JSON.parse(
-          readFileSync(accountPath(id), 'utf8'),
-        ) as Account;
+      const account = readAccount(id);
+      if (account)
         writeJson(accountPath(id), {
           ...account,
           status: 'gesperrt',
           lockedAt,
         });
-      }
       return entry;
     },
+    legacyListInDataRepo: () =>
+      existsSync(join(repos.data, 'admin/testers.json')),
   };
 }
 

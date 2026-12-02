@@ -12,8 +12,10 @@ import { createUploader, type Uploader } from './uploader';
  *   device, app version) in one commit. A wrong key, unknown or locked tester writes nothing.
  * - The key lives only in local storage (never in the event log, so never in an export) and is
  *   deleted on sign-out. Local data stays.
- * - Account = login (POMO-85): with a profile, sign-in creates `testers/<id>/account.json`
- *   itself (self-registration, refused if the id is taken). With `importJson`, the whole log is
+ * - Account = login (POMO-85): with `create`, sign-in creates `testers/<id>/account.json`
+ *   itself (self-registration, refused if the id is taken). The account never holds a name or
+ *   an e-mail: every tester key can read the data repo, so those live only in the admin repo
+ *   (NFR-19, POMO-106); sign-in removes them from an old account.json. With `importJson`, the whole log is
  *   merged both ways with `testers/<id>/sync.jsonl`, so every device signed in with the same
  *   tester id has the same data. Feedback goes to `testers/<id>/feedback/<time>.md`.
  */
@@ -25,14 +27,7 @@ export type SignInResult =
   | 'unknown-tester'
   | 'locked'
   | 'taken'
-  | 'no-name'
   | 'offline';
-
-/** Name and e-mail for a new account (self-registration, POMO-85). */
-export interface Profile {
-  name: string;
-  email: string;
-}
 
 export type PullResult = 'synced' | 'off' | 'offline';
 export type FeedbackResult = 'sent' | 'empty' | 'signed-out' | 'offline';
@@ -44,11 +39,11 @@ export interface BetaSession {
   needsConsent(testerId: string): boolean;
   /** Records the tester's consent on this device. */
   consent(testerId: string): void;
-  /** With `profile`: creates the account (refused with 'taken' if it exists). */
+  /** With `create`: creates the account (refused with 'taken' if it exists). */
   signIn(
     testerId: string,
     key: string,
-    profile?: Profile,
+    create?: boolean,
   ): Promise<SignInResult>;
   /** Merges the local log with the account's copy (other devices); 'off' when signed out. */
   pull(): Promise<PullResult>;
@@ -186,11 +181,10 @@ export function createBetaSession(options: BetaSessionOptions): BetaSession {
     get lastPull() {
       return lastPull;
     },
-    async signIn(testerId, key, profile) {
+    async signIn(testerId, key, create = false) {
       if (!TESTER_ID.test(testerId)) return 'invalid-id';
       if (!hasConsent(testerId)) return 'no-consent';
       if (!key.trim()) return 'bad-key';
-      if (profile && !profile.name.trim()) return 'no-name';
       const path = `testers/${testerId}/account.json`;
       let outcome: SignInResult = 'signed-in';
       try {
@@ -199,7 +193,7 @@ export function createBetaSession(options: BetaSessionOptions): BetaSession {
           async (read) => {
             outcome = 'signed-in';
             const text = await read(path);
-            if (profile) {
+            if (create) {
               if (text !== null) {
                 outcome = 'taken';
                 return null;
@@ -207,8 +201,6 @@ export function createBetaSession(options: BetaSessionOptions): BetaSession {
               const at = new Date().toISOString();
               const created = {
                 testerId,
-                name: profile.name.trim(),
-                email: profile.email.trim(),
                 lang: options.lang(),
                 status: 'aktiv',
                 createdAt: at,
@@ -228,8 +220,10 @@ export function createBetaSession(options: BetaSessionOptions): BetaSession {
               outcome = 'locked';
               return null;
             }
+            // Name and e-mail belong in the admin repo only (NFR-19).
+            const { name: _name, email: _email, ...rest } = account;
             const next = {
-              ...account,
+              ...rest,
               lang: options.lang(),
               lastLogin: new Date().toISOString(),
               device,

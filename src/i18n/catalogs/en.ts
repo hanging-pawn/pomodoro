@@ -149,14 +149,11 @@ export const en = {
   'beta.reminder.action': 'Sign in',
   'beta.mode.signIn': 'I have an account',
   'beta.mode.create': 'New account',
-  'beta.name': 'Name',
-  'beta.email': 'E-mail (optional)',
   'beta.idHint':
     'Lower-case letters, digits and hyphens, e.g. anna. The same on every device.',
   'beta.create': 'Create account',
   'beta.error.taken':
     'This tester ID is already taken. Pick another one or sign in with «I have an account».',
-  'beta.error.no-name': 'Enter your name.',
   'beta.devices':
     'Your data lives in your beta account and is there on every device where you sign in with this tester ID.',
   'beta.syncNow': 'Sync now',
@@ -180,9 +177,11 @@ export const en = {
   'beta.signIn': 'Sign in',
   'beta.consent.title': 'Before your first upload',
   'beta.consent.stored':
-    'Stored in the private beta data repo: your account (testers/<id>/account.json: tester ID, name, e-mail, language, created, last login, browser/device, app version) and your focus data (tasks, focus rounds, breaks, interruptions, coins, rewards) with a summary.',
+    'Stored in the shared beta data repo: your account (testers/<id>/account.json: tester ID, language, created, last login, browser/device, app version) and your focus data (tasks, focus rounds, breaks, interruptions, coins, rewards) with a summary.',
   'beta.consent.evaluated':
-    'We evaluate how focus rounds, tasks and rewards are used, to improve {app}. Only the beta team can read the data.',
+    'We evaluate how focus rounds, tasks and rewards are used, to improve {app}.',
+  'beta.access':
+    "Who can read and change the data: Gianluca and every tester with a valid key. Every tester with a valid key can read, overwrite and delete the usage data of all tester folders in the shared data repo. Only Gianluca sees the testers' name and e-mail: they are kept in a separate admin repo. Changes made by others are restored from the Git history.",
   'beta.consent.signOut':
     'You can sign out at any time: uploads stop, your data on this device stays.',
   'beta.consent.accept': 'Agree and sign in',
@@ -372,7 +371,7 @@ export const en = {
     'If you connect sync, your event log is copied to a private GitHub repo that you own, using api.github.com. The token you create stays on this device, is never exported and is deleted when you disconnect.',
   'privacy.beta.title': 'In the beta',
   'privacy.beta.body':
-    'If you sign in to the beta, your account (tester ID, name, e-mail, language, browser/device, app version) and your focus data (tasks, focus rounds, breaks, interruptions, coins, rewards, which features you use) are stored in the private beta data repo of the beta team and are evaluated to improve {app}. Only the beta team can read it. Signing out stops all uploads; your data on this device stays.',
+    'If you sign in to the beta, your account (tester ID, language, browser/device, app version) and your focus data (tasks, focus rounds, breaks, interruptions, coins, rewards, which features you use) are stored in the shared beta data repo and are evaluated to improve {app}. Signing out stops all uploads; your data on this device stays.',
   'tagesweg.summary': '{done} of {planned} rounds done · budget {budget}',
   'tagesweg.next': 'Next round',
   'tagesweg.emptyTitle': 'Nothing planned yet',

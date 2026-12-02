@@ -151,14 +151,11 @@ export const it: Messages = {
   'beta.reminder.action': 'Accedi',
   'beta.mode.signIn': 'Ho un account',
   'beta.mode.create': 'Nuovo account',
-  'beta.name': 'Nome',
-  'beta.email': 'E-mail (facoltativa)',
   'beta.idHint':
     'Lettere minuscole, cifre e trattini, ad es. anna. Uguale su ogni dispositivo.',
   'beta.create': 'Crea account',
   'beta.error.taken':
     'Questo ID tester è già in uso. Scegline un altro o accedi con «Ho un account».',
-  'beta.error.no-name': 'Inserisci il tuo nome.',
   'beta.devices':
     'I tuoi dati stanno nel tuo account beta e li trovi su ogni dispositivo in cui accedi con questo ID tester.',
   'beta.syncNow': 'Sincronizza ora',
@@ -181,9 +178,11 @@ export const it: Messages = {
   'beta.signIn': 'Accedi',
   'beta.consent.title': 'Prima del tuo primo caricamento',
   'beta.consent.stored':
-    "Salvato nel repository privato dei dati beta: il tuo account (testers/<id>/account.json: ID tester, nome, e-mail, lingua, data di creazione, ultimo accesso, browser/dispositivo, versione dell'app) e i tuoi dati di concentrazione (attività, round, pause, interruzioni, monete, premi) con un riepilogo.",
+    "Salvato nel repository dati beta condiviso: il tuo account (testers/<id>/account.json: ID tester, lingua, data di creazione, ultimo accesso, browser/dispositivo, versione dell'app) e i tuoi dati di concentrazione (attività, round, pause, interruzioni, monete, premi) con un riepilogo.",
   'beta.consent.evaluated':
-    'Valutiamo come vengono usati round, attività e premi, per migliorare {app}. Solo il team beta può leggere i dati.',
+    'Valutiamo come vengono usati round, attività e premi, per migliorare {app}.',
+  'beta.access':
+    'Chi può leggere e modificare i dati: Gianluca e ogni tester con una chiave valida. Ogni tester con una chiave valida può leggere, sovrascrivere e cancellare i dati d’uso di tutte le cartelle dei tester nel repository dati condiviso. Solo Gianluca vede nome ed e-mail dei tester: si trovano in un repository di amministrazione separato. Le modifiche fatte da altri vengono ripristinate dalla cronologia Git.',
   'beta.consent.signOut':
     'Puoi uscire in qualsiasi momento: i caricamenti si fermano, i tuoi dati su questo dispositivo restano.',
   'beta.consent.accept': 'Accetto e accedo',
@@ -375,7 +374,7 @@ export const it: Messages = {
     'Se colleghi la sincronizzazione, il tuo registro di eventi viene copiato tramite api.github.com in un repository GitHub privato di tua proprietà. Il token che crei resta su questo dispositivo, non viene mai esportato e viene eliminato quando ti scolleghi.',
   'privacy.beta.title': 'Nella beta',
   'privacy.beta.body':
-    'Se accedi alla beta, il tuo account (ID tester, nome, e-mail, lingua, browser/dispositivo, versione dell’app) e i tuoi dati (attività, round, pause, interruzioni, monete, premi, funzioni usate) vengono salvati nel repository dati privato del team beta e valutati per migliorare {app}. Solo il team beta può leggerli. Uscendo si interrompono tutti i caricamenti; i dati su questo dispositivo restano.',
+    'Se accedi alla beta, il tuo account (ID tester, lingua, browser/dispositivo, versione dell’app) e i tuoi dati (attività, round, pause, interruzioni, monete, premi, funzioni usate) vengono salvati nel repository dati beta condiviso e valutati per migliorare {app}. Uscendo si interrompono tutti i caricamenti; i dati su questo dispositivo restano.',
   'tagesweg.summary': '{done} di {planned} round fatti · budget {budget}',
   'tagesweg.next': 'Prossimo round',
   'tagesweg.emptyTitle': 'Ancora niente in programma',
