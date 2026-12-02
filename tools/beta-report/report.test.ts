@@ -140,7 +140,11 @@ describe('loadLocks (FR-507)', () => {
       join(admin, 'testers.json'),
       JSON.stringify([
         { testerId: 'anna', status: 'aktiv', lockedAt: null },
-        { testerId: 'ben', status: 'gesperrt', lockedAt: '2026-11-16T08:00:00.000Z' },
+        {
+          testerId: 'ben',
+          status: 'gesperrt',
+          lockedAt: '2026-11-16T08:00:00.000Z',
+        },
       ]),
     );
     expect(loadLocks(admin)).toEqual({

@@ -63,9 +63,7 @@ describe('beta account: create (POMO-85)', () => {
   it('creates testers/<id>/account.json for a new tester id', async () => {
     const { session } = await device();
     session.consent('lea');
-    expect(
-      await session.signIn('lea', KEY, true),
-    ).toBe('signed-in');
+    expect(await session.signIn('lea', KEY, true)).toBe('signed-in');
     const account = JSON.parse(gh.file('testers/lea/account.json')!);
     expect(account).not.toHaveProperty('name');
     expect(account).not.toHaveProperty('email');
@@ -87,9 +85,7 @@ describe('beta account: create (POMO-85)', () => {
       JSON.stringify({ testerId: 'lea', name: 'Other', status: 'aktiv' }),
     );
     session.consent('lea');
-    expect(await session.signIn('lea', KEY, true)).toBe(
-      'taken',
-    );
+    expect(await session.signIn('lea', KEY, true)).toBe('taken');
     expect(gh.commits()).toHaveLength(0);
     expect(session.state).toBe('signed-out');
   });

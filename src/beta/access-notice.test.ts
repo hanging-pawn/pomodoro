@@ -76,7 +76,9 @@ async function consentText(lang: string) {
     .dispatchEvent(new Event('submit', { cancelable: true }));
   await flush();
   const text = root.textContent!;
-  root.querySelector<HTMLButtonElement>('button[data-action="decline"]')!.click();
+  root
+    .querySelector<HTMLButtonElement>('button[data-action="decline"]')!
+    .click();
   await flush();
   unmount();
   return { text, requests: gh.requests };
@@ -92,11 +94,14 @@ async function privacyText(lang: string) {
 }
 
 describe('who can read and change the beta data (T-B09, FR-508)', () => {
-  it.each(LOCALES)('consent dialog in %s names it; declining sends nothing', async (lang) => {
-    const { text, requests } = await consentText(lang);
-    for (const word of MUST[lang]!) expect(text).toContain(word);
-    expect(requests).toEqual([]);
-  });
+  it.each(LOCALES)(
+    'consent dialog in %s names it; declining sends nothing',
+    async (lang) => {
+      const { text, requests } = await consentText(lang);
+      for (const word of MUST[lang]!) expect(text).toContain(word);
+      expect(requests).toEqual([]);
+    },
+  );
 
   it.each(LOCALES)('privacy notice in %s names it', async (lang) => {
     const text = await privacyText(lang);
@@ -107,7 +112,9 @@ describe('who can read and change the beta data (T-B09, FR-508)', () => {
     'neither text in %s claims that only the beta team can read the data',
     async (lang) => {
       const all = (await consentText(lang)).text + (await privacyText(lang));
-      expect(all).not.toMatch(/Nur das Beta-Team|Only the beta team|Solo il team/i);
+      expect(all).not.toMatch(
+        /Nur das Beta-Team|Only the beta team|Solo il team/i,
+      );
     },
   );
 

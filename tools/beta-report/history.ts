@@ -10,9 +10,7 @@ import { execFileSync } from 'node:child_process';
  * cannot be attributed and is listed with every path it touches.
  */
 export type CommitAuthor =
-  | { kind: 'tester'; id: string }
-  | { kind: 'admin' }
-  | { kind: 'unknown' };
+  { kind: 'tester'; id: string } | { kind: 'admin' } | { kind: 'unknown' };
 
 export interface ForeignChange {
   sha: string;

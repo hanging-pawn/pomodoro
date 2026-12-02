@@ -214,9 +214,7 @@ describe('self-registered testers (POMO-87)', () => {
         (x: { testerId: string }) => x.testerId,
       ),
     ).toEqual(['anna', 'lea']);
-    expect(t.list().find((x) => x.testerId === 'lea')?.status).toBe(
-      'gesperrt',
-    );
+    expect(t.list().find((x) => x.testerId === 'lea')?.status).toBe('gesperrt');
   });
 });
 

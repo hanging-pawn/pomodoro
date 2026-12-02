@@ -36,7 +36,8 @@ try {
     },
   });
   const dir = values.dir ?? clone(values.repo!, 'pomo-beta-data-');
-  const admin = values['admin-dir'] ?? clone(values['admin-repo']!, 'pomo-beta-admin-');
+  const admin =
+    values['admin-dir'] ?? clone(values['admin-repo']!, 'pomo-beta-admin-');
   const report = aggregate(loadTesters(dir), { lockedAt: loadLocks(admin) });
   for (const file of writeReport(
     report,

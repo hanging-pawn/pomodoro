@@ -221,9 +221,10 @@ export function createBetaSession(options: BetaSessionOptions): BetaSession {
               return null;
             }
             // Name and e-mail belong in the admin repo only (NFR-19).
-            const { name: _name, email: _email, ...rest } = account;
+            delete account.name;
+            delete account.email;
             const next = {
-              ...rest,
+              ...account,
               lang: options.lang(),
               lastLogin: new Date().toISOString(),
               device,

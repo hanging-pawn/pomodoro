@@ -19,6 +19,7 @@
     "safari-check": "node scripts/safari-check.mjs",
     "beta-admin": "tsx tools/beta-admin/main.ts",
     "beta-report": "tsx tools/beta-report/main.ts",
+    "trennung-pruefen": "tsx tools/beta-admin/trennung-pruefen.ts",
     "secret-scan": "node scripts/secret-scan.mjs"
   },
   "devDependencies": {

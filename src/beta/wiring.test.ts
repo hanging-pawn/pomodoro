@@ -84,9 +84,7 @@ describe('view change → DATA_CHANGED → beta sync (NFR-10, POMO-95)', () => {
       }),
     );
     phone.session.consent('lea');
-    expect(
-      await phone.session.signIn('lea', KEY, true),
-    ).toBe('signed-in');
+    expect(await phone.session.signIn('lea', KEY, true)).toBe('signed-in');
     const laptop = await device();
     laptop.session.consent('lea');
     expect(await laptop.session.signIn('lea', KEY)).toBe('signed-in');
