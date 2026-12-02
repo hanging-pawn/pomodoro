@@ -1,4 +1,5 @@
 import type { Report, TesterMetrics } from './aggregate';
+import type { ForeignChange } from './history';
 
 const pct = (r: number | null) =>
   r === null ? '–' : `${Math.round(r * 100)} %`;
@@ -53,7 +54,26 @@ export function toCsv(report: Report): string {
   return [CSV_HEADER.join(','), ...lines].join('\r\n') + '\r\n';
 }
 
-export function toMarkdown(report: Report, date: string): string {
+/** Section «Fremdänderungen» (NFR-20): commits touching files outside the committer's folder. */
+function foreignSection(foreign: ForeignChange[]): string {
+  if (!foreign.length) return 'None.';
+  const rows = foreign.flatMap((c) =>
+    c.paths.map(
+      (p) => `| \`${c.sha}\` | ${c.author ?? 'unknown'} | \`${p}\` |`,
+    ),
+  );
+  return `Commits that change files outside the committing tester's own folder (restore with \`beta-admin tester restore <id> --bis <commit>\`).
+
+| Commit | Made as | Path |
+| --- | --- | --- |
+${rows.join('\n')}`;
+}
+
+export function toMarkdown(
+  report: Report,
+  date: string,
+  foreign: ForeignChange[] = [],
+): string {
   const head =
     '| Tester | Usage days | Pomodoros | Aborted | Abort rate strict | Abort rate flexible | Plan fulfilment | Redemptions | Coins spent |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |';
   const body = rows(report).map((t) => {
@@ -72,6 +92,7 @@ Source: \`testers/<id>/events/*.jsonl\` of the beta data repo (FR-504). ${report
 - **Abort rate**: aborted / (completed + aborted) per mode.
 - **Plan fulfilment**: planned tasks (final day plan, counted per day) that are marked done.
 - TOTAL sums the counts; rates are recomputed from the sums.
+- Locked testers: events at or after the lock date in the admin list are not counted (FR-507).
 
 ${head}
 ${body.join('\n')}
@@ -79,5 +100,9 @@ ${body.join('\n')}
 ## Features used
 
 ${features.join('\n')}
+
+## Fremdänderungen
+
+${foreignSection(foreign)}
 `;
 }

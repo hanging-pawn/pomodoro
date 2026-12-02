@@ -34,3 +34,22 @@ export function loadTesters(dir: string): TesterData[] {
       return { testerId, events };
     });
 }
+
+/**
+ * Lock times from the admin list `testers.json` of the admin repo (FR-507): tester id → ms of
+ * the lock, for every tester with status `gesperrt` and a lock date. Missing list: no locks.
+ */
+export function loadLocks(adminDir: string): Record<string, number> {
+  const path = join(adminDir, 'testers.json');
+  if (!existsSync(path)) return {};
+  const list = JSON.parse(readFileSync(path, 'utf8')) as {
+    testerId: string;
+    status?: string;
+    lockedAt?: string | null;
+  }[];
+  return Object.fromEntries(
+    list
+      .filter((t) => t.status === 'gesperrt' && t.lockedAt)
+      .map((t) => [t.testerId, Date.parse(t.lockedAt!)]),
+  );
+}

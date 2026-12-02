@@ -122,10 +122,27 @@ export function metricsFor(data: TesterData): TesterMetrics {
   };
 }
 
+export interface AggregateOptions {
+  /**
+   * Lock time (ms) per tester id, from the admin list (FR-507): events of a locked tester at or
+   * after this time are not counted.
+   */
+  lockedAt?: Record<string, number>;
+}
+
 /** Per-tester metrics (ordered by id) and totals; totals are sums of the counts, rates recomputed. */
-export function aggregate(data: TesterData[]): Report {
+export function aggregate(
+  data: TesterData[],
+  options: AggregateOptions = {},
+): Report {
+  const cutOff = (d: TesterData): TesterData => {
+    const lock = options.lockedAt?.[d.testerId];
+    return lock === undefined
+      ? d
+      : { ...d, events: d.events.filter((e) => e.at < lock) };
+  };
   const testers = data
-    .map(metricsFor)
+    .map((d) => metricsFor(cutOff(d)))
     .sort((a, b) =>
       a.testerId < b.testerId ? -1 : a.testerId > b.testerId ? 1 : 0,
     );

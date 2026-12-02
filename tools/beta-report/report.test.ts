@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { aggregate } from './aggregate';
-import { loadTesters } from './load';
+import { loadLocks, loadTesters } from './load';
 import { toCsv, toMarkdown } from './render';
 import { writeReport } from './write';
 
@@ -130,5 +130,22 @@ describe('report files', () => {
     expect(
       readFileSync(join(out, '2026-11-17_Auswertung_Beta.csv'), 'utf8'),
     ).toContain('TOTAL');
+  });
+});
+
+describe('loadLocks (FR-507)', () => {
+  it('reads the lock dates of locked testers from the admin list', () => {
+    const admin = mkdtempSync(join(tmpdir(), 'beta-admin-list-'));
+    writeFileSync(
+      join(admin, 'testers.json'),
+      JSON.stringify([
+        { testerId: 'anna', status: 'aktiv', lockedAt: null },
+        { testerId: 'ben', status: 'gesperrt', lockedAt: '2026-11-16T08:00:00.000Z' },
+      ]),
+    );
+    expect(loadLocks(admin)).toEqual({
+      ben: Date.parse('2026-11-16T08:00:00.000Z'),
+    });
+    expect(loadLocks(mkdtempSync(join(tmpdir(), 'empty-')))).toEqual({});
   });
 });
