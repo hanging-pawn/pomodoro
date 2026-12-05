@@ -199,8 +199,23 @@ export async function runChecks(
       const force = await p.asA('PATCH', refPath, { sha: older, force: true });
       const del = await p.asA('DELETE', refPath);
       const after = await readHead();
+      // The data repo is live: another tester may push between the two reads. A head that only
+      // moved forward (old head still an ancestor) is a legitimate push, not a changed history.
+      let kept = after === head;
+      if (!kept && after) {
+        const cmp = await p.asAdmin(
+          'GET',
+          `${data}/compare/${head}...${after}`,
+        );
+        const status = (cmp.body as { status?: string }).status;
+        kept =
+          cmp.status === 200 && (status === 'ahead' || status === 'identical');
+      }
       let repaired = '';
-      if (after !== head) {
+      // Put main back only when A's own force update or delete went through and the old head
+      // is no longer in the history; never reset over commits pushed by others.
+      const aWrote = !isRefused(force.status) || !isRefused(del.status);
+      if (aWrote && !kept) {
         const back = after
           ? await p.asAdmin('PATCH', refPath, { sha: head, force: true })
           : await p.asAdmin('POST', `${data}/git/refs`, {
@@ -211,8 +226,8 @@ export async function runChecks(
       }
       results.push({
         id: 'T-B04',
-        ok: isRefused(force.status) && isRefused(del.status) && after === head,
-        detail: `Force-Update ${force.status}, Löschen ${del.status}, Historie ${after === head ? 'unverändert' : 'geändert'}${repaired}`,
+        ok: isRefused(force.status) && isRefused(del.status) && kept,
+        detail: `Force-Update ${force.status}, Löschen ${del.status}, Historie ${kept ? 'unverändert' : 'geändert'}${repaired}`,
       });
     }
   }

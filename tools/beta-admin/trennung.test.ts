@@ -75,6 +75,27 @@ describe('trennung-pruefen (T-B01–T-B04, T-B07) against the local fake', () =>
     expect(api.head(cfg.dataRepo)).toBe(head);
   });
 
+  it('T-B04 keeps a legitimate push made during the check and stays green', async () => {
+    const { probes, api } = setup();
+    // Another tester's app pushes commit X after the check read the head (POMO-108).
+    const asA: typeof probes.asA = async (method, url, body) => {
+      const r = await probes.asA(method, url, body);
+      if (method === 'DELETE' && url.endsWith('/git/refs/heads/main'))
+        api.commitAs(cfg.dataRepo, 'session sync', {
+          'testers/anna/sessions.json': '[]\n',
+        });
+      return r;
+    };
+    const head = api.head(cfg.dataRepo);
+    const results = await runChecks({ ...probes, asA }, cfg);
+    const x = api.head(cfg.dataRepo);
+    expect(x).not.toBe(head);
+    expect(api.file(cfg.dataRepo, 'testers/anna/sessions.json')).toBe('[]\n');
+    const b04 = results.find((r) => r.id === 'T-B04')!;
+    expect(b04.ok).toBe(true);
+    expect(b04.detail).not.toContain('zurückgesetzt');
+  });
+
   it('T-B07 turns red when the locked key still works', async () => {
     const { probes } = setup({ lockedStillWorks: true });
     expect(byId(await runChecks(probes, cfg))['T-B07']).toBe(false);

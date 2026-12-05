@@ -276,6 +276,26 @@ export function createFakeApi(input: {
         chain.slice((page - 1) * per, page * per).map((c) => ({ sha: c.sha })),
       );
     }
+    const cmp = /^compare\/([0-9a-f]+)\.\.\.([0-9a-f]+)$/.exec(rest);
+    if (cmp && method === 'GET') {
+      const [, base, tip] = cmp as unknown as [string, string, string];
+      if (!repo.commits.has(base) || !repo.commits.has(tip))
+        return res(404, { message: 'Not Found' });
+      const reaches = (from: string, to: string) => {
+        for (let c: string | null = from; c; c = repo.commits.get(c)!.parent)
+          if (c === to) return true;
+        return false;
+      };
+      const status =
+        base === tip
+          ? 'identical'
+          : reaches(tip, base)
+            ? 'ahead'
+            : reaches(base, tip)
+              ? 'behind'
+              : 'diverged';
+      return res(200, { status });
+    }
     const one = /^commits\/([0-9a-f]+)$/.exec(rest);
     if (one && method === 'GET') {
       const c = repo.commits.get(one[1]!);
